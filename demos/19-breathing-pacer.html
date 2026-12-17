@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Breathing Pacer</title>
+<style>
+  :root {
+    --size: min(70vw, 60vh);
+    --text: #2b2f55;
+    --text-soft: #5b5f8a;
+    --orb-text: #1e1b4b;
+    --accent: #4f46e5;
+    --accent-soft: rgba(99, 102, 241, 0.16);
+    --chip-bg: rgba(255, 255, 255, 0.55);
+    --chip-border: rgba(99, 102, 241, 0.18);
+    --guide: rgba(99, 102, 241, 0.32);
+    --glow-1: rgba(165, 180, 252, 0.38);
+    --glow-2: rgba(129, 140, 248, 0.45);
+    --glow-3: rgba(129, 140, 248, 0);
+    --panel: rgba(255, 255, 255, 0.72);
+    --font: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Nunito", "Quicksand", "Varela Round", "Comfortaa", "M PLUS Rounded 1c", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --text: #dde3ff;
+      --text-soft: #9aa3d6;
+      --accent: #818cf8;
+      --accent-soft: rgba(129, 140, 248, 0.18);
+      --chip-bg: rgba(255, 255, 255, 0.05);
+      --chip-border: rgba(165, 180, 252, 0.14);
+      --guide: rgba(165, 180, 252, 0.24);
+      --glow-1: rgba(165, 180, 252, 0.2);
+      --glow-2: rgba(129, 140, 248, 0.6);
+      --glow-3: rgba(99, 102, 241, 0.32);
+      --panel: rgba(20, 26, 60, 0.92);
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; height: 100%; }
+
+  body {
+    font-family: var(--font);
+    font-weight: 300;
+    color: var(--text);
+    background: #dcebff;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Slowly shifting full-page gradient */
+  .bg {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(135deg, #DCEBFF 0%, #E9E1FF 50%, #DCEBFF 100%);
+    background-size: 220% 220%;
+    animation: drift 40s ease-in-out infinite alternate;
+  }
+  @keyframes drift {
+    0%   { background-position: 0% 0%; }
+    100% { background-position: 100% 100%; }
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background: #0B1026; }
+    .bg {
+      background: radial-gradient(circle at 50% 46%, rgba(99, 102, 241, 0.14), rgba(11, 16, 38, 0) 55%), #0B1026;
+      animation: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bg { animation: none; }
+  }
+
+  .sr-only {
+    position: absolute !important;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .app {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(14px, 3vh, 28px);
+    padding: calc(56px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+    position: relative;
+  }
+
+  /* Top-right toggles */
+  .toggles {
+    position: absolute;
+    top: calc(14px + env(safe-area-inset-top));
+    right: 16px;
+    display: flex;
+    gap: 8px;
+  }
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: inherit;
+    font-weight: 400;
+    font-size: 0.85rem;
+    color: var(--text-soft);
+    background: var(--chip-bg);
+    border: 1px solid var(--chip-border);
+    border-radius: 999px;
+    padding: 7px 12px;
+    cursor: pointer;
+    transition: background-color .3s ease, color .3s ease;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .icon-btn svg { width: 16px; height: 16px; flex: none; }
+  .icon-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+  .icon-btn .on { display: none; }
+  .icon-btn[aria-pressed="true"] .on { display: inline; }
+  .icon-btn[aria-pressed="true"] .off { display: none; }
+
+  section { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+
+  /* Chips */
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+  .chip {
+    font: inherit;
+    font-weight: 400;
+    font-size: 0.95rem;
+    color: var(--text);
+    background: var(--chip-bg);
+    border: 1px solid var(--chip-border);
+    border-radius: 999px;
+    padding: 8px 16px;
+    cursor: pointer;
+    transition: background-color .35s ease, color .35s ease, border-color .35s ease;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .chip small { font-size: 0.78em; opacity: 0.7; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .chip:hover { border-color: var(--guide); }
+  .chip[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: transparent; }
+  @media (prefers-color-scheme: dark) {
+    .chip[aria-pressed="true"] { color: #0b1026; }
+  }
+
+  button:focus-visible, input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  /* Custom editor */
+  .custom {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    gap: 10px;
+    justify-content: center;
+  }
+  .custom[hidden] { display: none; }
+  .stepper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 10px 8px;
+    border-radius: 18px;
+    background: var(--chip-bg);
+    border: 1px solid var(--chip-border);
+  }
+  .stepper label { font-size: 0.8rem; font-weight: 400; color: var(--text-soft); }
+  .stepper-row { display: flex; align-items: center; gap: 4px; }
+  .step {
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    border: 1px solid var(--chip-border);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 1.1rem;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .step:disabled { opacity: 0.35; cursor: default; }
+  .stepper input {
+    width: 2.2em;
+    font: inherit;
+    font-size: 1.15rem;
+    text-align: center;
+    color: var(--text);
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    padding: 2px 0;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  .stepper input::-webkit-outer-spin-button,
+  .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .stepper input:disabled { opacity: 0.6; }
+  .stepper input[aria-invalid="true"] { color: #c2410c; }
+  @media (prefers-color-scheme: dark) {
+    .stepper input[aria-invalid="true"] { color: #fdba74; }
+  }
+  .custom-error {
+    grid-column: 1 / -1;
+    margin: 0;
+    min-height: 1.2em;
+    font-size: 0.85rem;
+    font-weight: 400;
+    text-align: center;
+    color: #c2410c;
+  }
+  @media (prefers-color-scheme: dark) {
+    .custom-error { color: #fdba74; }
+  }
+  @media (max-width: 460px) {
+    .custom { grid-template-columns: repeat(2, auto); }
+  }
+
+  /* Stage and circle */
+  .stage {
+    position: relative;
+    width: var(--size);
+    height: var(--size);
+    flex: none;
+  }
+  .guide {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 1px solid var(--guide);
+    pointer-events: none;
+  }
+  .orb {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    transform: scale(0.55);
+    transform-origin: 50% 50%;
+    will-change: transform;
+    background:
+      radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0) 42%),
+      radial-gradient(circle at 50% 42%, #A5B4FC 0%, #818CF8 100%);
+    box-shadow:
+      0 0 0 calc(var(--size) * 0.02) var(--glow-1),
+      0 0 calc(var(--size) * 0.12) calc(var(--size) * 0.01) var(--glow-2),
+      0 0 calc(var(--size) * 0.3) calc(var(--size) * 0.02) var(--glow-3);
+    transition: filter .6s ease;
+    overflow: hidden;
+  }
+  .orb::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: linear-gradient(115deg, rgba(255,255,255,0) 35%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0) 65%);
+    background-size: 260% 100%;
+    background-position: 130% 0;
+    opacity: 0;
+    transition: opacity .9s ease;
+  }
+  .orb.shimmer::after {
+    opacity: 1;
+    animation: shimmer 3.4s ease-in-out infinite;
+  }
+  @keyframes shimmer {
+    0%   { background-position: 130% 0; }
+    100% { background-position: -130% 0; }
+  }
+  body[data-state="paused"] .orb { filter: saturate(0.75) brightness(0.97); }
+
+  /* Reduced-motion progress ring */
+  .ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    overflow: visible;
+  }
+  .ring circle { fill: none; stroke-width: 1.6; }
+  .ring-track { stroke: var(--guide); }
+  .ring-fill {
+    stroke: #818CF8;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+    transform: rotate(-90deg);
+    transform-origin: 50% 50%;
+  }
+  .ring.ease .ring-fill { transition: stroke-dashoffset 1.4s ease; }
+  .reduced .ring { display: block; }
+  .reduced .guide { display: none; }
+  .reduced .orb.shimmer::after { animation: none; opacity: 0; }
+
+  .label {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    pointer-events: none;
+    color: var(--orb-text);
+    font-weight: 300;
+  }
+  #phase {
+    font-size: clamp(18px, calc(var(--size) * 0.078), 48px);
+    letter-spacing: 0.01em;
+    line-height: 1.15;
+    max-width: calc(var(--size) * 0.5);
+  }
+  #phase.small {
+    font-size: clamp(14px, calc(var(--size) * 0.056), 34px);
+    line-height: 1.35;
+    max-width: calc(var(--size) * 0.62);
+  }
+  #count {
+    font-size: clamp(34px, calc(var(--size) * 0.16), 96px);
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+    min-height: 0;
+  }
+  #count:empty { display: none; }
+  #sub {
+    margin-top: 4px;
+    font-size: clamp(12px, calc(var(--size) * 0.042), 22px);
+    opacity: 0.72;
+    font-variant-numeric: tabular-nums;
+  }
+  #sub:empty { display: none; }
+
+  /* Bottom controls */
+  .primary {
+    font: inherit;
+    font-weight: 400;
+    font-size: 1.05rem;
+    letter-spacing: 0.02em;
+    min-width: 150px;
+    padding: 12px 28px;
+    border-radius: 999px;
+    border: 0;
+    color: #fff;
+    background: linear-gradient(135deg, #6366F1, #4F46E5);
+    box-shadow: 0 8px 24px rgba(79, 70, 229, 0.25);
+    cursor: pointer;
+    transition: transform .2s ease, box-shadow .3s ease, opacity .3s ease;
+  }
+  .primary:hover { box-shadow: 0 10px 28px rgba(79, 70, 229, 0.32); }
+  .primary:active { transform: scale(0.98); }
+  .primary:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+
+  .progress {
+    width: min(360px, 82vw);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .track {
+    width: 100%;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--accent-soft);
+    overflow: hidden;
+  }
+  .fill {
+    width: 100%;
+    height: 100%;
+    background: var(--accent);
+    transform-origin: left center;
+    transform: scaleX(1);
+    border-radius: 3px;
+  }
+  #timeLeft {
+    font-size: 0.9rem;
+    color: var(--text-soft);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hint, .note {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-soft);
+    text-align: center;
+  }
+  .note { opacity: 0.85; }
+  @media (hover: none) { .hint { display: none; } }
+
+  /* Confirm dialog */
+  dialog {
+    border: 0;
+    border-radius: 22px;
+    padding: 22px 22px 18px;
+    max-width: min(360px, 90vw);
+    background: var(--panel);
+    color: var(--text);
+    font-family: var(--font);
+    font-weight: 300;
+    box-shadow: 0 20px 60px rgba(30, 27, 75, 0.25);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  dialog::backdrop { background: rgba(11, 16, 38, 0.35); }
+  dialog h2 { margin: 0 0 6px; font-size: 1.2rem; font-weight: 400; }
+  dialog p { margin: 0 0 18px; font-size: 0.95rem; color: var(--text-soft); }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
+  .dialog-actions .chip { padding: 10px 18px; }
+  .dialog-actions .primary { min-width: 0; padding: 10px 20px; font-size: 0.95rem; }
+
+  /* Short landscape screens: circle left, controls right */
+  @media (orientation: landscape) and (max-height: 560px) {
+    .app {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: "stage top" "stage bottom";
+      column-gap: clamp(20px, 5vw, 60px);
+      row-gap: 14px;
+      align-content: center;
+      justify-items: center;
+      padding-top: calc(52px + env(safe-area-inset-top));
+    }
+    .top { grid-area: top; align-self: end; }
+    .stage-wrap { grid-area: stage; }
+    .bottom { grid-area: bottom; align-self: start; }
+  }
+</style>
+</head>
+<body data-state="idle">
+<div class="bg" aria-hidden="true"></div>
+
+<main class="app" id="app">
+  <h1 class="sr-only">Breathing Pacer</h1>
+
+  <div class="toggles">
+    <button type="button" class="icon-btn" id="soundBtn" aria-pressed="false" aria-label="Chime sound">
+      <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>
+      <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+      <span aria-hidden="true">Sound</span>
+    </button>
+    <button type="button" class="icon-btn" id="vibeBtn" aria-pressed="false" aria-label="Vibrate on phase change" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 9v6"/><path d="M21 9v6"/></svg>
+      <span aria-hidden="true">Vibrate</span>
+    </button>
+  </div>
+
+  <section class="top">
+    <div class="chips" id="patternChips" role="group" aria-label="Breathing pattern">
+      <button type="button" class="chip" data-pattern="box" aria-pressed="false" aria-label="Box pattern, 4-4-4-4">Box<small>4-4-4-4</small></button>
+      <button type="button" class="chip" data-pattern="478" aria-pressed="false" aria-label="4-7-8 pattern">4-7-8</button>
+      <button type="button" class="chip" data-pattern="relax" aria-pressed="false" aria-label="Relax pattern, 4-0-6-0">Relax<small>4-0-6-0</small></button>
+      <button type="button" class="chip" data-pattern="custom" aria-pressed="false" aria-label="Custom pattern">Custom</button>
+    </div>
+
+    <div class="custom" id="customEditor" role="group" aria-label="Custom pattern, seconds per phase" hidden>
+      <p class="custom-error" id="customError" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="stage-wrap">
+    <div class="stage" id="stage">
+      <div class="guide" aria-hidden="true"></div>
+      <svg class="ring" id="ring" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="ring-track" cx="50" cy="50" r="48.5"></circle>
+        <circle class="ring-fill" id="ringFill" cx="50" cy="50" r="48.5" pathLength="1"></circle>
+      </svg>
+      <div class="orb" id="orb" aria-hidden="true"></div>
+      <div class="label" aria-hidden="true">
+        <div id="phase">Ready</div>
+        <div id="count"></div>
+        <div id="sub"></div>
+      </div>
+    </div>
+    <div id="live" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+  </section>
+
+  <section class="bottom">
+    <div class="chips" id="lengthChips" role="group" aria-label="Session length">
+      <button type="button" class="chip" data-min="1" aria-pressed="false" aria-label="1 minute session">1 min</button>
+      <button type="button" class="chip" data-min="3" aria-pressed="false" aria-label="3 minute session">3 min</button>
+      <button type="button" class="chip" data-min="5" aria-pressed="false" aria-label="5 minute session">5 min</button>
+      <button type="button" class="chip" data-min="10" aria-pressed="false" aria-label="10 minute session">10 min</button>
+    </div>
+
+    <button type="button" class="primary" id="startBtn" aria-label="Start session">Start</button>
+
+    <div class="progress">
+      <div class="track" id="track" role="progressbar" aria-label="Time left" aria-valuemin="0" aria-valuemax="300" aria-valuenow="300">
+        <div class="fill" id="fill"></div>
+      </div>
+      <span id="timeLeft" aria-hidden="true">5:00 left</span>
+    </div>
+
+    <p class="hint">Space to start or pause · Esc to stop</p>
+    <p class="note">Stop if you feel dizzy.</p>
+  </section>
+</main>
+
+<dialog id="confirmDlg" aria-labelledby="dlgTitle" aria-describedby="dlgText">
+  <form method="dialog">
+    <h2 id="dlgTitle">Restart session?</h2>
+    <p id="dlgText">Your current session will start over.</p>
+    <div class="dialog-actions">
+      <button type="submit" class="chip" value="keep" autofocus>Keep going</button>
+      <button type="submit" class="primary" value="restart">Restart</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- Config ----------
+  const STORAGE_KEY = 'breathingPacer:v1';
+  const PATTERNS = {
+    box:    { name: 'Box',    summary: '4 · 4 · 4 · 4', d: { in: 4, h1: 4, out: 4, h2: 4 } },
+    '478':  { name: '4-7-8',  summary: '4 · 7 · 8',     d: { in: 4, h1: 7, out: 8, h2: 0 } },
+    relax:  { name: 'Relax',  summary: '4 · 0 · 6 · 0', d: { in: 4, h1: 0, out: 6, h2: 0 } },
+    custom: { name: 'Custom' }
+  };
+  const FIELDS = [
+    { k: 'in',  label: 'Inhale', name: 'inhale' },
+    { k: 'h1',  label: 'Hold',   name: 'hold after inhale' },
+    { k: 'out', label: 'Exhale', name: 'exhale' },
+    { k: 'h2',  label: 'Hold',   name: 'hold after exhale' }
+  ];
+  const MIN_S = 0.55, MAX_S = 1.0, REDUCED_S = 0.82, DONE_S = 0.78;
+  const STEP_MIN = 0, STEP_MAX = 10, BREATH_MIN = 2;
+
+  // ---------- Elements ----------
+  const $ = (s) => document.querySelector(s);
+  const app = $('#app');
+  const orb = $('#orb');
+  const ring = $('#ring');
+  const ringFill = $('#ringFill');
+  const phaseEl = $('#phase');
+  const countEl = $('#count');
+  const subEl = $('#sub');
+  const live = $('#live');
+  const startBtn = $('#startBtn');
+  const track = $('#track');
+  const fillEl = $('#fill');
+  const timeLeftEl = $('#timeLeft');
+  const soundBtn = $('#soundBtn');
+  const vibeBtn = $('#vibeBtn');
+  const customEditor = $('#customEditor');
+  const customError = $('#customError');
+  const patternChips = Array.from(document.querySelectorAll('#patternChips .chip'));
+  const lengthChips = Array.from(document.querySelectorAll('#lengthChips .chip'));
+  const dlg = $('#confirmDlg');
+  const dlgTitle = $('#dlgTitle');
+  const dlgText = $('#dlgText');
+
+  // ---------- State ----------
+  let pattern = 'box';
+  let custom = { in: 4, h1: 2, out: 6, h2: 2 };
+  let sound = false;
+  let vibrate = false;
+  let minutes = 5;
+
+  let state = 'idle';        // idle | running | paused | done
+  let sess = null;           // { phases, cycle, exhaleEnd, totalMs, startScale }
+  let accMs = 0;             // elapsed time banked before the current run
+  let runStart = 0;          // performance.now() when current run began
+  let lastPhaseId = null;
+  let silentNext = false;
+
+  let shownScale = -1;
+  let lastFill = -1;
+  let lastCount = null;
+  let lastLeftSec = null;
+  let tween = null;
+
+  let reduced = false;
+  let audioCtx = null;
+  let wakeLock = null;
+
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const ease = (p) => 0.5 - 0.5 * Math.cos(Math.PI * p); // ease-in-out
+
+  // ---------- Storage ----------
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const o = JSON.parse(raw);
+      if (o && typeof o === 'object') {
+        if (Object.prototype.hasOwnProperty.call(PATTERNS, o.pattern)) pattern = o.pattern;
+        if (o.custom && typeof o.custom === 'object') {
+          for (const f of FIELDS) {
+            const v = parseInt(o.custom[f.k], 10);
+            if (!Number.isNaN(v)) custom[f.k] = clamp(v, STEP_MIN, STEP_MAX);
+          }
+        }
+        if (typeof o.sound === 'boolean') sound = o.sound;
+      }
+    } catch (e) { /* storage unavailable */ }
+  }
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ pattern, custom, sound }));
+    } catch (e) { /* storage unavailable */ }
+  }
+
+  // ---------- Pattern helpers ----------
+  const durations = () => pattern === 'custom' ? Object.assign({}, custom) : Object.assign({}, PATTERNS[pattern].d);
+  const customValid = () => custom.in >= BREATH_MIN && custom.out >= BREATH_MIN;
+  const canStart = () => pattern !== 'custom' || customValid();
+  const summary = () => pattern === 'custom'
+    ? [custom.in, custom.h1, custom.out, custom.h2].join(' · ')
+    : PATTERNS[pattern].summary;
+
+  function buildSession() {
+    const d = durations();
+    const defs = [['in', 'Breathe in'], ['h1', 'Hold'], ['out', 'Breathe out'], ['h2', 'Hold']];
+    const phases = [];
+    let t = 0, exhaleEnd = 0;
+    for (const [key, text] of defs) {
+      const ms = d[key] * 1000;
+      if (ms <= 0) continue; // 0-second holds are skipped
+      phases.push({ key, text, ms, start: t });
+      t += ms;
+      if (key === 'out') exhaleEnd = t;
+    }
+    return {
+      phases,
+      cycle: t,
+      exhaleEnd,
+      totalMs: minutes * 60000,
+      startScale: clamp(shownScale < 0 ? MIN_S : shownScale, MIN_S, MAX_S)
+    };
+  }
+
+  function phaseAt(e) {
+    const ci = Math.floor(e / sess.cycle);
+    const t = e - ci * sess.cycle;
+    let idx = sess.phases.length - 1;
+    for (let i = 0; i < sess.phases.length; i++) {
+      const p = sess.phases[i];
+      if (t < p.start + p.ms) { idx = i; break; }
+    }
+    const ph = sess.phases[idx];
+    const local = t - ph.start;
+    return { ci, idx, ph, p: clamp(local / ph.ms, 0, 1), remain: ph.ms - local };
+  }
+
+  function breathsAt(e) {
+    if (!sess || e < sess.exhaleEnd) return 0;
+    return Math.floor((e - sess.exhaleEnd) / sess.cycle) + 1;
+  }
+
+  // ---------- Rendering ----------
+  function setScale(s) {
+    if (Math.abs(s - shownScale) < 0.00005) return;
+    shownScale = s;
+    orb.style.transform = 'scale(' + s.toFixed(4) + ')';
+  }
+  function setFill(f) {
+    f = clamp(f, 0, 1);
+    if (Math.abs(f - lastFill) < 0.0005) return;
+    lastFill = f;
+    ringFill.style.strokeDashoffset = (1 - f).toFixed(4);
+  }
+  function setCount(n) {
+    if (n === lastCount) return;
+    lastCount = n;
+    countEl.textContent = n == null ? '' : String(n);
+  }
+  function totalMs() { return sess ? sess.totalMs : minutes * 60000; }
+  function setLeft(ms) {
+    const total = totalMs();
+    ms = clamp(ms, 0, total);
+    fillEl.style.transform = 'scaleX(' + (total ? ms / total : 0).toFixed(5) + ')';
+    const sec = Math.ceil(ms / 1000);
+    if (sec === lastLeftSec) return;
+    lastLeftSec = sec;
+    const m = Math.floor(sec / 60), s = sec % 60;
+    timeLeftEl.textContent = m + ':' + String(s).padStart(2, '0') + ' left';
+    track.setAttribute('aria-valuemax', String(Math.round(total / 1000)));
+    track.setAttribute('aria-valuenow', String(sec));
+    track.setAttribute('aria-valuetext',
+      (m ? m + ' minute' + (m === 1 ? '' : 's') + ' ' : '') + s + ' second' + (s === 1 ? '' : 's') + ' left');
+  }
+
+  function announce(text) { live.textContent = text; }
+
+  function renderRunning(e) {
+    const { ci, idx, ph, p, remain } = phaseAt(e);
+    const id = ci + ':' + idx;
+    if (id !== lastPhaseId) { lastPhaseId = id; onPhaseChange(ph); }
+
+    let s, f;
+    switch (ph.key) {
+      case 'in': {
+        const from = ci === 0 ? sess.startScale : MIN_S;
+        s = from + (MAX_S - from) * ease(p);
+        f = p;
+        break;
+      }
+      case 'h1': s = MAX_S; f = 1; break;
+      case 'out': s = MAX_S - (MAX_S - MIN_S) * ease(p); f = 1 - p; break;
+      default: s = MIN_S; f = 0;
+    }
+    setScale(reduced ? REDUCED_S : s);
+    setFill(f);
+    setCount(Math.max(1, Math.ceil(remain / 1000)));
+    setLeft(sess.totalMs - e);
+  }
+
+  function onPhaseChange(ph) {
+    phaseEl.classList.remove('small');
+    phaseEl.textContent = ph.text;
+    orb.classList.toggle('shimmer', ph.key === 'h1' || ph.key === 'h2');
+    announce(ph.text);
+    if (silentNext) { silentNext = false; return; }
+    chime(ph.key);
+    buzz();
+  }
+
+  function showIdle() {
+    phaseEl.classList.remove('small');
+    phaseEl.textContent = 'Ready';
+    setCount(null);
+    subEl.textContent = summary();
+    lastLeftSec = null;
+    setLeft(minutes * 60000);
+  }
+
+  function settleTo(target, dur) {
+    if (reduced) { tween = null; setScale(REDUCED_S); return; }
+    tween = { from: shownScale, to: target, start: performance.now(), dur };
+  }
+
+  function loop(now) {
+    if (state === 'running' && sess) {
+      const e = accMs + (now - runStart);
+      if (e >= sess.totalMs) finish();
+      else renderRunning(e);
+    } else if (tween) {
+      const p = Math.min(1, (now - tween.start) / tween.dur);
+      setScale(tween.from + (tween.to - tween.from) * ease(p));
+      if (p >= 1) tween = null;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- Session control ----------
+  function setState(s) {
+    state = s;
+    document.body.dataset.state = s;
+    const text = { idle: 'Start', running: 'Pause', paused: 'Resume', done: 'Start again' }[s];
+    const aria = { idle: 'Start session', running: 'Pause session', paused: 'Resume session', done: 'Start a new session' }[s];
+    startBtn.textContent = text;
+    startBtn.setAttribute('aria-label', aria);
+    updateStartDisabled();
+    updateCustomDisabled();
+  }
+
+  function updateStartDisabled() {
+    startBtn.disabled = (state === 'idle' || state === 'done') && !canStart();
+  }
+
+  function start() {
+    if (!canStart()) return;
+    sess = buildSession();
+    accMs = 0;
+    runStart = performance.now();
+    lastPhaseId = null;
+    silentNext = false;
+    tween = null;
+    ring.classList.remove('ease');
+    phaseEl.classList.remove('small');
+    subEl.textContent = '';
+    lastLeftSec = null;
+    ensureAudio();
+    setState('running');
+    requestWake();
+  }
+
+  function pause() {
+    if (state !== 'running') return;
+    accMs += performance.now() - runStart;
+    setState('paused');
+    phaseEl.classList.remove('small');
+    phaseEl.textContent = 'Paused';
+    orb.classList.remove('shimmer');
+    announce('Paused');
+    releaseWake();
+  }
+
+  function resume() {
+    if (state !== 'paused') return;
+    if (accMs >= sess.totalMs) { finish(); return; }
+    runStart = performance.now();
+    lastPhaseId = null;   // restore phase text on next frame…
+    silentNext = true;    // …without a chime, since it is not a phase change
+    ensureAudio();
+    setState('running');
+    requestWake();
+  }
+
+  function stop() {
+    if (state === 'idle') return;
+    setState('idle');
+    sess = null;
+    accMs = 0;
+    lastPhaseId = null;
+    orb.classList.remove('shimmer');
+    releaseWake();
+    showIdle();
+    ring.classList.add('ease');
+    setFill(0);
+    settleTo(MIN_S, 1200);
+    announce('Stopped');
+  }
+
+  function finish() {
+    const total = sess.totalMs;
+    const b = breathsAt(total);
+    const m = Math.round(total / 60000);
+    accMs = total;
+    setState('done');
+    releaseWake();
+    orb.classList.remove('shimmer');
+    const msg = 'Well done · ' + m + ' minute' + (m === 1 ? '' : 's') + ' · ' + b + ' breath' + (b === 1 ? '' : 's');
+    phaseEl.textContent = msg;
+    phaseEl.classList.add('small');
+    setCount(null);
+    subEl.textContent = '';
+    setLeft(0);
+    ring.classList.add('ease');
+    setFill(1);
+    settleTo(DONE_S, 1800);
+    announce(msg);
+  }
+
+  function toggle() {
+    if (startBtn.disabled) return;
+    if (state === 'idle' || state === 'done') start();
+    else if (state === 'running') pause();
+    else if (state === 'paused') resume();
+  }
+
+  // ---------- Sound, vibration, wake lock ----------
+  function ensureAudio() {
+    if (!sound) return null;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { audioCtx = new AC(); } catch (e) { return null; }
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function chime(key) {
+    if (!sound) return;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const freq = { in: 523.25, h1: 659.25, out: 392.0, h2: 659.25 }[key] || 523.25;
+    try {
+      const t = ctx.currentTime + 0.01;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.06, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 1.6);
+    } catch (e) { /* ignore */ }
+  }
+
+  function buzz() {
+    if (!vibrate || typeof navigator.vibrate !== 'function') return;
+    try { navigator.vibrate(40); } catch (e) { /* ignore */ }
+  }
+
+  async function requestWake() {
+    if (wakeLock || !('wakeLock' in navigator)) return;
+    try {
+      const wl = await navigator.wakeLock.request('screen');
+      if (state !== 'running') { wl.release().catch(() => {}); return; }
+      wakeLock = wl;
+      wl.addEventListener('release', () => { if (wakeLock === wl) wakeLock = null; });
+    } catch (e) { /* not allowed or unsupported */ }
+  }
+
+  function releaseWake() {
+    if (!wakeLock) return;
+    const wl = wakeLock;
+    wakeLock = null;
+    wl.release().catch(() => {});
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state === 'running') requestWake();
+  });
+
+  // ---------- Confirm dialog ----------
+  function ask(title, text) {
+    if (typeof dlg.showModal !== 'function') {
+      return Promise.resolve(window.confirm(title + '\n' + text));
+    }
+    return new Promise((resolve) => {
+      dlgTitle.textContent = title;
+      dlgText.textContent = text;
+      dlg.returnValue = '';
+      dlg.addEventListener('close', () => resolve(dlg.returnValue === 'restart'), { once: true });
+      dlg.showModal();
+    });
+  }
+
+  // ---------- Pattern and length ----------
+  function renderPatternChips() {
+    patternChips.forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.pattern === pattern)));
+    customEditor.hidden = pattern !== 'custom';
+  }
+
+  function renderLengthChips() {
+    lengthChips.forEach((c) => c.setAttribute('aria-pressed', String(Number(c.dataset.min) === minutes)));
+  }
+
+  function setPattern(p) {
+    pattern = p;
+    save();
+    renderPatternChips();
+    validate();
+    if (state === 'done') setState('idle');
+    if (state === 'idle') { showIdle(); updateStartDisabled(); }
+  }
+
+  async function choosePattern(p) {
+    if (p === pattern) return;
+    if (state === 'running' || state === 'paused') {
+      const ok = await ask('Restart with ' + PATTERNS[p].name + '?', 'Changing the pattern starts your session over.');
+      if (!ok) return;
+      setPattern(p);
+      if (canStart()) start();
+      else stop();
+    } else {
+      setPattern(p);
+    }
+  }
+
+  function chooseLength(m) {
+    minutes = m;
+    renderLengthChips();
+    if (sess && (state === 'running' || state === 'paused')) {
+      sess.totalMs = m * 60000;
+      lastLeftSec = null;
+      if (state === 'paused') {
+        if (accMs >= sess.totalMs) finish();
+        else setLeft(sess.totalMs - accMs);
+      }
+      // running: the next frame updates progress or ends the session
+    } else {
+      if (state === 'done') {
+        setState('idle');
+        sess = null;
+        ring.classList.add('ease');
+        setFill(0);
+        settleTo(MIN_S, 1200);
+      }
+      showIdle();
+    }
+  }
+
+  patternChips.forEach((c) => c.addEventListener('click', () => choosePattern(c.dataset.pattern)));
+  lengthChips.forEach((c) => c.addEventListener('click', () => chooseLength(Number(c.dataset.min))));
+
+  // ---------- Custom editor ----------
+  const stepRefs = {};
+
+  function buildSteppers() {
+    for (const f of FIELDS) {
+      const wrap = document.createElement('div');
+      wrap.className = 'stepper';
+      const id = 'field-' + f.k;
+      wrap.innerHTML =
+        '<label for="' + id + '">' + f.label + '</label>' +
+        '<div class="stepper-row">' +
+          '<button type="button" class="step" data-d="-1" aria-label="Decrease ' + f.name + '">−</button>' +
+          '<input id="' + id + '" type="number" inputmode="numeric" min="' + STEP_MIN + '" max="' + STEP_MAX + '" step="1" aria-label="' + f.label + (f.k === 'h1' ? ' after inhale' : f.k === 'h2' ? ' after exhale' : '') + ', seconds">' +
+          '<button type="button" class="step" data-d="1" aria-label="Increase ' + f.name + '">+</button>' +
+        '</div>';
+      customEditor.insertBefore(wrap, customError);
+      const input = wrap.querySelector('input');
+      const [dec, inc] = wrap.querySelectorAll('.step');
+      stepRefs[f.k] = { input, dec, inc };
+
+      dec.addEventListener('click', () => setCustom(f.k, custom[f.k] - 1));
+      inc.addEventListener('click', () => setCustom(f.k, custom[f.k] + 1));
+      input.addEventListener('input', () => {
+        const v = parseInt(input.value, 10);
+        if (!Number.isNaN(v)) setCustom(f.k, v, true);
+      });
+      input.addEventListener('change', () => {
+        const v = parseInt(input.value, 10);
+        setCustom(f.k, Number.isNaN(v) ? custom[f.k] : v);
+      });
+    }
+  }
+
+  function setCustom(k, v, typing) {
+    v = clamp(Math.round(v), STEP_MIN, STEP_MAX);
+    custom[k] = v;
+    if (!typing || String(v) !== stepRefs[k].input.value) {
+      if (!typing) stepRefs[k].input.value = String(v);
+    }
+    save();
+    validate();
+    updateCustomDisabled();
+    updateStartDisabled();
+    if (state === 'idle' && pattern === 'custom') subEl.textContent = summary();
+  }
+
+  function validate() {
+    const bad = pattern === 'custom' && !customValid();
+    let msg = '';
+    if (bad) {
+      const allZero = custom.in === 0 && custom.h1 === 0 && custom.out === 0 && custom.h2 === 0;
+      msg = (allZero ? 'A pattern of all zeros is not allowed. ' : '') + 'Inhale and exhale must be at least 2 seconds.';
+    }
+    customError.textContent = msg;
+    if (stepRefs.in) {
+      stepRefs.in.input.setAttribute('aria-invalid', String(custom.in < BREATH_MIN));
+      stepRefs.out.input.setAttribute('aria-invalid', String(custom.out < BREATH_MIN));
+    }
+  }
+
+  function updateCustomDisabled() {
+    const locked = state === 'running' || state === 'paused';
+    for (const f of FIELDS) {
+      const r = stepRefs[f.k];
+      if (!r) continue;
+      r.input.disabled = locked;
+      r.dec.disabled = locked || custom[f.k] <= STEP_MIN;
+      r.inc.disabled = locked || custom[f.k] >= STEP_MAX;
+    }
+  }
+
+  // ---------- Toggles ----------
+  function renderSound() {
+    soundBtn.setAttribute('aria-pressed', String(sound));
+  }
+  soundBtn.addEventListener('click', () => {
+    sound = !sound;
+    renderSound();
+    save();
+    if (sound) ensureAudio();
+  });
+
+  if (typeof navigator.vibrate === 'function') {
+    vibeBtn.hidden = false;
+    vibeBtn.addEventListener('click', () => {
+      vibrate = !vibrate;
+      vibeBtn.setAttribute('aria-pressed', String(vibrate));
+      if (vibrate) buzz();
+    });
+  }
+
+  startBtn.addEventListener('click', toggle);
+
+  // ---------- Keyboard ----------
+  function isTyping(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  }
+  document.addEventListener('keydown', (e) => {
+    if (dlg.open) return;
+    if (isTyping(e.target)) return;
+    if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
+      e.preventDefault();
+      if (!e.repeat) toggle();
+    } else if (e.key === 'Escape' || e.key === 'Esc') {
+      if (state !== 'idle') { e.preventDefault(); stop(); }
+    }
+  });
+  document.addEventListener('keyup', (e) => {
+    if (dlg.open || isTyping(e.target)) return;
+    if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') e.preventDefault();
+  });
+
+  // ---------- Reduced motion ----------
+  const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function applyReduced() {
+    reduced = !!(mq && mq.matches);
+    app.classList.toggle('reduced', reduced);
+    tween = null;
+    if (state === 'running' || state === 'paused') {
+      if (sess) renderRunning(accMs + (state === 'running' ? performance.now() - runStart : 0));
+      if (state === 'paused') { phaseEl.textContent = 'Paused'; orb.classList.remove('shimmer'); }
+    } else if (state === 'done') {
+      setScale(reduced ? REDUCED_S : DONE_S);
+    } else {
+      setScale(reduced ? REDUCED_S : MIN_S);
+    }
+  }
+  if (mq) {
+    if (mq.addEventListener) mq.addEventListener('change', applyReduced);
+    else if (mq.addListener) mq.addListener(applyReduced);
+  }
+
+  // ---------- Init ----------
+  load();
+  buildSteppers();
+  for (const f of FIELDS) stepRefs[f.k].input.value = String(custom[f.k]);
+  renderPatternChips();
+  renderLengthChips();
+  renderSound();
+  validate();
+  setState('idle');
+  showIdle();
+  setFill(0);
+  applyReduced();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

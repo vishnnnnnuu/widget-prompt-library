@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Game of Life Playground</title>
+<style>
+  :root {
+    --bg: #0B0D12;
+    --grid: #1A1E27;
+    --live: #4ADE80;
+    --cyan: #22D3EE;
+    --purple: #A78BFA;
+    --panel: #0F1218;
+    --panel2: #151922;
+    --border: #252B38;
+    --text: #E6E8EE;
+    --muted: #8A93A6;
+    --danger: #F87171;
+    --warn: #FBBF24;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+
+  /* ---------- Toolbar ---------- */
+  .toolbar {
+    position: relative; z-index: 6;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+    padding: 8px 12px;
+    background: linear-gradient(180deg, #11151C, var(--panel));
+    border-bottom: 1px solid var(--grid);
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: .01em; margin-right: 4px; white-space: nowrap; }
+  .brand .dot { width: 12px; height: 12px; border-radius: 3px; background: var(--live); box-shadow: 0 0 10px rgba(74,222,128,.8); }
+  .brand em { font-style: normal; color: var(--muted); font-weight: 500; }
+  .group { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+  .sep { width: 1px; height: 24px; background: var(--border); }
+
+  button {
+    font: inherit; color: var(--text);
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 10px; min-height: 34px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    cursor: pointer; transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  button:hover { border-color: #3A4357; }
+  button:active { transform: translateY(1px); }
+  button svg { width: 16px; height: 16px; flex: none; }
+  button.primary { background: rgba(74,222,128,.12); border-color: rgba(74,222,128,.55); color: #BBF7D0; }
+  button.primary:hover { box-shadow: 0 0 14px rgba(74,222,128,.35); }
+  button.primary.running { background: rgba(34,211,238,.12); border-color: rgba(34,211,238,.55); color: #CFFAFE; }
+  button[aria-expanded="true"] { border-color: rgba(167,139,250,.7); color: #DDD6FE; }
+  button.icon { padding: 6px 8px; }
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+  .slider { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .slider output { color: var(--text); font-variant-numeric: tabular-nums; min-width: 34px; }
+  input[type=range] { accent-color: var(--live); width: 92px; }
+
+  .counters { display: flex; gap: 14px; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .counter { display: flex; flex-direction: column; line-height: 1.15; min-width: 64px; }
+  .counter span { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+  .counter b { font-size: 15px; font-weight: 650; }
+  .counter b.rule { color: #C4B5FD; }
+
+  /* ---------- Settings popover ---------- */
+  .settings {
+    position: absolute; top: calc(100% + 6px); right: 12px; z-index: 10;
+    width: min(320px, calc(100vw - 24px));
+    background: #10141B; border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.55), 0 0 0 1px rgba(167,139,250,.08);
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .settings h2, .drawer h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0; font-weight: 600; }
+  .check { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .check input { width: 16px; height: 16px; accent-color: var(--live); margin: 0; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  input[type=text], input[type=number], select, textarea {
+    font: inherit; color: var(--text); background: #0B0E14;
+    border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; min-height: 34px;
+  }
+  input[type=text] { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; flex: 1; min-width: 0; }
+  input[type=number] { width: 76px; }
+  input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+  .err { color: var(--danger); font-size: 12px; margin: 0; min-height: 0; }
+  .err:empty { display: none; }
+  .note { color: var(--muted); font-size: 12px; margin: 0; }
+
+  /* ---------- Main ---------- */
+  .main { flex: 1; display: flex; min-height: 0; position: relative; }
+  .drawer {
+    width: 236px; flex: none; overflow-y: auto;
+    background: var(--panel); border-right: 1px solid var(--grid);
+    padding: 12px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .patterns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pat { flex-direction: column; align-items: stretch; padding: 6px; gap: 5px; text-align: left; min-height: 0; }
+  .pat canvas { width: 100%; height: 56px; display: block; background: var(--bg); border-radius: 5px; }
+  .pat .pname { font-size: 12px; line-height: 1.2; }
+  .pat .psize { font-size: 10.5px; color: var(--muted); }
+  .pat[aria-pressed="true"] { border-color: var(--live); box-shadow: 0 0 0 1px var(--live), 0 0 16px rgba(74,222,128,.25); }
+  .stampbar { border: 1px solid rgba(74,222,128,.4); background: rgba(74,222,128,.06); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .stampbar strong { color: #BBF7D0; }
+  .stampbar p { margin: 0; font-size: 12px; color: var(--muted); }
+  kbd { font: 11px ui-monospace, Menlo, Consolas, monospace; background: #1B202B; border: 1px solid #2C3342; border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--text); }
+  .help { font-size: 12px; color: var(--muted); margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; }
+
+  .stage { flex: 1; position: relative; min-width: 0; overflow: hidden; background: #07080B; }
+  #board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; outline-offset: -2px; }
+
+  .banner {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 3;
+    display: flex; align-items: center; gap: 12px;
+    background: rgba(16,20,27,.92); border: 1px solid rgba(167,139,250,.55); border-radius: 12px;
+    padding: 10px 10px 10px 16px; box-shadow: 0 10px 40px rgba(0,0,0,.5), 0 0 24px rgba(167,139,250,.18);
+    backdrop-filter: blur(6px); max-width: calc(100% - 24px);
+  }
+  .banner strong { display: block; font-size: 15px; color: #EDE9FE; }
+  .banner span { display: block; font-size: 12px; color: var(--muted); }
+  .toast {
+    position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 3;
+    background: rgba(16,20,27,.95); border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 14px; font-size: 13px; max-width: calc(100% - 24px); text-align: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,.45); pointer-events: none;
+    opacity: 0; transition: opacity .2s;
+  }
+  .toast.show { opacity: 1; }
+  .toast.warn { border-color: rgba(251,191,36,.6); color: #FDE68A; }
+  .toast.error { border-color: rgba(248,113,113,.6); color: #FECACA; }
+  .zoombox {
+    position: absolute; right: 12px; bottom: 12px; z-index: 2;
+    display: flex; align-items: center; gap: 4px;
+    background: rgba(16,20,27,.85); border: 1px solid var(--border); border-radius: 10px; padding: 4px;
+  }
+  .zoombox button { min-height: 30px; padding: 4px 9px; }
+  .zoombox output { font-size: 12px; color: var(--muted); min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Dialog ---------- */
+  dialog {
+    background: #10141B; color: var(--text);
+    border: 1px solid var(--border); border-radius: 14px; padding: 0;
+    width: min(560px, calc(100vw - 24px));
+    box-shadow: 0 30px 80px rgba(0,0,0,.6);
+  }
+  dialog::backdrop { background: rgba(3,4,7,.7); backdrop-filter: blur(2px); }
+  .dlg { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+  .dlg h2 { margin: 0; font-size: 17px; }
+  .dlg textarea { width: 100%; min-height: 200px; resize: vertical; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .msg { font-size: 12.5px; min-height: 18px; }
+  .msg.ok { color: #86EFAC; }
+  .msg.bad { color: var(--danger); }
+  .msg.warn { color: var(--warn); }
+  .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+  .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+  @media (max-width: 760px) {
+    .toolbar { padding: 8px; gap: 6px 8px; }
+    .brand em, .lbl { display: none; }
+    .sep { display: none; }
+    .counters { margin-left: 0; width: 100%; justify-content: space-between; order: 10; }
+    .drawer { position: absolute; left: 0; top: 0; bottom: 0; z-index: 4; box-shadow: 20px 0 50px rgba(0,0,0,.55); }
+    input[type=range] { width: 76px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="toolbar" role="group" aria-label="Simulation controls">
+    <div class="brand"><span class="dot" aria-hidden="true"></span>Game of Life <em>Playground</em></div>
+
+    <button type="button" id="drawerBtn" aria-controls="drawer" aria-expanded="true" aria-label="Show or hide the patterns drawer">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
+      <span class="lbl">Patterns</span>
+    </button>
+    <span class="sep" aria-hidden="true"></span>
+
+    <div class="group">
+      <button type="button" id="playBtn" class="primary" aria-label="Play simulation"></button>
+      <button type="button" id="stepBtn" aria-label="Step one generation (N)">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 3l7 5-7 5z"/><rect x="11" y="3" width="2" height="10" rx=".5"/></svg>
+        <span class="lbl">Step</span>
+      </button>
+      <button type="button" id="clearBtn" aria-label="Clear the grid (C)">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        <span class="lbl">Clear</span>
+      </button>
+    </div>
+    <span class="sep" aria-hidden="true"></span>
+
+    <div class="group">
+      <button type="button" id="randomBtn" aria-label="Random fill (R)">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="1" width="4" height="4" rx="1"/><rect x="11" y="1" width="4" height="4" rx="1"/><rect x="6" y="6" width="4" height="4" rx="1"/><rect x="1" y="11" width="4" height="4" rx="1"/><rect x="11" y="11" width="4" height="4" rx="1" opacity=".5"/></svg>
+        <span class="lbl">Random</span>
+      </button>
+      <label class="slider" for="density">Density
+        <input type="range" id="density" min="5" max="50" step="1" value="25">
+        <output id="densityOut" for="density">25%</output>
+      </label>
+    </div>
+    <span class="sep" aria-hidden="true"></span>
+
+    <label class="slider" for="speed">Speed
+      <input type="range" id="speed" min="1" max="60" step="1" value="15">
+      <output id="speedOut" for="speed">15/s</output>
+    </label>
+    <span class="sep" aria-hidden="true"></span>
+
+    <div class="group">
+      <button type="button" id="importBtn" aria-label="Import pattern in RLE format">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11"/></svg>
+        <span class="lbl">Import</span>
+      </button>
+      <button type="button" id="exportBtn" aria-label="Export grid as RLE">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10V2M4.5 5.5L8 2l3.5 3.5M2.5 13.5h11"/></svg>
+        <span class="lbl">Export</span>
+      </button>
+      <button type="button" id="settingsBtn" aria-controls="settings" aria-expanded="false" aria-label="Settings">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 4h7M13 4h1M2 8h2M8 8h6M2 12h8M14 12h0"/><circle cx="11" cy="4" r="1.8"/><circle cx="6" cy="8" r="1.8"/><circle cx="12" cy="12" r="1.8"/></svg>
+        <span class="lbl">Settings</span>
+      </button>
+    </div>
+
+    <div class="counters">
+      <div class="counter"><span>Generation</span><b id="genOut">0</b></div>
+      <div class="counter"><span>Live cells</span><b id="popOut">0</b></div>
+      <div class="counter"><span>Rule</span><b id="ruleOut" class="rule">B3/S23</b></div>
+    </div>
+
+    <!-- Settings popover -->
+    <div class="settings" id="settings" hidden role="region" aria-label="Settings">
+      <h2>Settings</h2>
+      <label class="check"><input type="checkbox" id="optWrap" checked> Wrap edges (torus)</label>
+      <label class="check"><input type="checkbox" id="optGrid" checked> Show grid lines</label>
+      <label class="check"><input type="checkbox" id="optAge"> Colour by age</label>
+      <label class="check"><input type="checkbox" id="optTrails" checked> Trails (fade dying cells)</label>
+
+      <form class="field" id="ruleForm" novalidate>
+        <label for="ruleInput">Rule (Birth/Survival)</label>
+        <div class="row">
+          <input type="text" id="ruleInput" value="B3/S23" autocomplete="off" spellcheck="false" aria-describedby="ruleErr ruleNote">
+          <button type="submit">Apply</button>
+        </div>
+        <select id="rulePreset" aria-label="Rule presets">
+          <option value="">Presets…</option>
+          <option value="B3/S23">Conway's Life — B3/S23</option>
+          <option value="B36/S23">HighLife — B36/S23</option>
+          <option value="B3678/S34678">Day &amp; Night — B3678/S34678</option>
+          <option value="B2/S">Seeds — B2/S</option>
+          <option value="B3/S012345678">Life without Death — B3/S012345678</option>
+          <option value="B3/S12345">Maze — B3/S12345</option>
+          <option value="B368/S245">Morley — B368/S245</option>
+        </select>
+        <p class="err" id="ruleErr" role="alert"></p>
+        <p class="note" id="ruleNote">B = neighbour counts that give birth, S = counts that survive.</p>
+      </form>
+
+      <form class="field" id="sizeForm" novalidate>
+        <label for="gridW">Grid size (cells, 10–600)</label>
+        <div class="row">
+          <input type="number" id="gridW" min="10" max="600" value="120" aria-label="Grid width in cells">
+          <span aria-hidden="true">×</span>
+          <input type="number" id="gridH" min="10" max="600" value="80" aria-label="Grid height in cells">
+          <button type="submit">Resize</button>
+        </div>
+        <p class="err" id="sizeErr" role="alert"></p>
+      </form>
+    </div>
+  </div>
+
+  <div class="main">
+    <aside class="drawer" id="drawer" aria-label="Patterns">
+      <h2 id="patHeading">Patterns</h2>
+      <div class="patterns" id="patterns" role="group" aria-labelledby="patHeading"></div>
+
+      <div class="stampbar" id="stampBar" hidden>
+        <div><strong id="stampName">Glider</strong> <span class="note" id="stampInfo"></span></div>
+        <p>Click the grid to stamp. <kbd>R</kbd> rotate · <kbd>F</kbd> flip · <kbd>Esc</kbd> done</p>
+        <div class="row">
+          <button type="button" id="rotBtn" aria-label="Rotate pattern 90 degrees (R)">Rotate</button>
+          <button type="button" id="flipBtn" aria-label="Flip pattern (F)">Flip</button>
+          <button type="button" id="doneBtn" aria-label="Stop stamping (Escape)">Done</button>
+        </div>
+      </div>
+
+      <h2>Controls</h2>
+      <ul class="help">
+        <li>Click a cell to toggle, drag to paint</li>
+        <li>Right-click or <kbd>Shift</kbd>+drag to erase</li>
+        <li>Scroll or pinch to zoom</li>
+        <li><kbd>Space</kbd>+drag or two fingers to pan</li>
+        <li><kbd>Space</kbd> play/pause · <kbd>N</kbd> step</li>
+        <li><kbd>C</kbd> clear · <kbd>R</kbd> random</li>
+      </ul>
+    </aside>
+
+    <div class="stage" id="stage">
+      <canvas id="board" tabindex="0" role="img" aria-label="Game of Life grid"></canvas>
+
+      <div class="banner" id="banner" hidden>
+        <div><strong id="bannerTitle"></strong><span id="bannerDetail"></span></div>
+        <button type="button" class="icon" id="bannerClose" aria-label="Dismiss message">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+      <div class="zoombox" role="group" aria-label="Zoom">
+        <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+        <output id="zoomOutText" aria-label="Cell size">10px</output>
+        <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+        <button type="button" id="fitBtn" aria-label="Fit grid to view">Fit</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sr-only" id="announcer" aria-live="polite" aria-atomic="true"></div>
+
+<dialog id="rleDialog" aria-labelledby="rleTitle">
+  <form method="dialog" class="dlg">
+    <h2 id="rleTitle">Import RLE</h2>
+    <p class="note" id="rleHint">Paste a pattern in Run Length Encoded format, e.g. <code>x = 3, y = 3, rule = B3/S23</code> followed by <code>bo$2bo$3o!</code></p>
+    <label class="sr-only" for="rleText">RLE text</label>
+    <textarea id="rleText" spellcheck="false" autocomplete="off" aria-describedby="rleHint rleMsg"></textarea>
+    <div class="msg" id="rleMsg" role="alert"></div>
+    <div class="dlg-actions">
+      <button type="button" id="rlePlace" class="primary">Place with pointer</button>
+      <button type="button" id="rleLoad">Load centred (replace grid)</button>
+      <button type="button" id="rleCopy" class="primary">Copy to clipboard</button>
+      <button value="cancel" id="rleClose">Close</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     Constants & helpers
+     ========================================================= */
+  const $ = (s) => document.getElementById(s);
+  const reduceMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const MIN_CS = 2, MAX_CS = 40;
+  const FADE_MS = 150;
+  const MAX_STEPS_PER_FRAME = 8;
+  const MAX_PERIOD = 15;
+  const LIVE = [74, 222, 128], CYAN = [34, 211, 238], PURPLE = [167, 139, 250];
+  const LITTLE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+  const pack = (r, g, b, a) => LITTLE
+    ? ((a << 24) | (b << 16) | (g << 8) | r) >>> 0
+    : ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
+  const fmt = (n) => n.toLocaleString('en-US');
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  // Age palette: newborn cyan -> green -> purple
+  const ageR = new Uint8Array(256), ageG = new Uint8Array(256), ageB = new Uint8Array(256), ageLUT = new Uint32Array(256);
+  for (let a = 0; a < 256; a++) {
+    let c;
+    if (a <= 1) c = CYAN;
+    else if (a <= 6) { const t = (a - 1) / 5; c = [lerp(CYAN[0], LIVE[0], t), lerp(CYAN[1], LIVE[1], t), lerp(CYAN[2], LIVE[2], t)]; }
+    else { const t = Math.min(1, (a - 6) / 60); c = [lerp(LIVE[0], PURPLE[0], t), lerp(LIVE[1], PURPLE[1], t), lerp(LIVE[2], PURPLE[2], t)]; }
+    ageR[a] = c[0] | 0; ageG[a] = c[1] | 0; ageB[a] = c[2] | 0;
+    ageLUT[a] = pack(ageR[a], ageG[a], ageB[a], 255);
+  }
+  const LIVE32 = pack(LIVE[0], LIVE[1], LIVE[2], 255);
+
+  /* =========================================================
+     State
+     ========================================================= */
+  let W = 120, H = 80, N = W * H;
+  let cur = new Uint8Array(N), nxt = new Uint8Array(N);
+  let age = new Uint16Array(N);
+  let deathT = new Float64Array(N);
+  let population = 0, generation = 0;
+
+  let birth = new Uint8Array(9), survive = new Uint8Array(9), ruleStr = 'B3/S23';
+
+  const settings = { wrap: true, gridLines: true, colourByAge: false, trails: !reduceMQ.matches };
+  let running = false, speed = 15, density = 25, acc = 0, lastT = performance.now();
+
+  // Stability detection
+  const hist = [];
+  let suppressStable = false, stableHit = false;
+
+  // Rendering
+  const canvas = $('board'), ctx = canvas.getContext('2d');
+  const stage = $('stage');
+  let dpr = window.devicePixelRatio || 1, viewW = 0, viewH = 0, viewInit = false;
+  const view = { cs: 10, ox: 0, oy: 0 };
+  let off, offCtx, img, pix32, glowC, glowCtx, PW, PH;
+  let imageDirty = true, needsDraw = true, fadingActive = false;
+
+  // Interaction
+  const pointers = new Map();
+  let stroke = null, pan = null, gesture = null, gestureLock = false, pendingStamp = null, hover = null;
+  let spaceHeld = false, spacePanned = false;
+  let stamp = null; // { name, base:{w,h,cells}, rot, flip, t:{w,h,cells}, btn }
+  let placeCache = null;
+
+  /* =========================================================
+     Rule parsing
+     ========================================================= */
+  function parseRule(input) {
+    const t = String(input).trim().toUpperCase().replace(/\s+/g, '');
+    if (!t) return { error: 'Rule is empty.' };
+    if (/9/.test(t)) return { error: 'Neighbour counts must be digits 0–8.' };
+    let m, b, s;
+    if ((m = t.match(/^B([0-8]*)\/S([0-8]*)$/))) { b = m[1]; s = m[2]; }
+    else if ((m = t.match(/^S([0-8]*)\/B([0-8]*)$/))) { s = m[1]; b = m[2]; }
+    else if ((m = t.match(/^([0-8]*)\/([0-8]*)$/))) { s = m[1]; b = m[2]; }
+    else return { error: 'Invalid rule. Use the form B3/S23 (B + birth counts, "/", S + survival counts).' };
+    const B = new Uint8Array(9), S = new Uint8Array(9);
+    for (const ch of b) B[+ch] = 1;
+    for (const ch of s) S[+ch] = 1;
+    const digits = (arr) => { let o = ''; for (let i = 0; i < 9; i++) if (arr[i]) o += i; return o; };
+    return { birth: B, survive: S, norm: 'B' + digits(B) + '/S' + digits(S) };
+  }
+
+  /* =========================================================
+     RLE parse / generate
+     ========================================================= */
+  function parseRLE(text) {
+    const warnings = [];
+    const lines = String(text).replace(/\r/g, '').split('\n');
+    let header = null, body = '', name = null;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (line[0] === '#') { if (/^#N\s*/i.test(line)) name = line.replace(/^#N\s*/i, '').trim(); continue; }
+      if (!header && !body && /^x\s*=/i.test(line)) {
+        const m = line.match(/^x\s*=\s*(\d+)\s*,\s*y\s*=\s*(\d+)\s*(?:,\s*rule\s*=\s*([^\s,]+))?/i);
+        if (!m) throw new Error('Header line is malformed. Expected "x = <width>, y = <height>, rule = B3/S23".');
+        header = { x: +m[1], y: +m[2], rule: m[3] ? m[3].split(':')[0] : null };
+        continue;
+      }
+      body += line;
+    }
+    if (!body) throw new Error('No pattern data found.');
+    let x = 0, y = 0, num = '', ended = false, maxX = -1, maxY = -1;
+    const cells = [];
+    for (let p = 0; p < body.length; p++) {
+      const ch = body[p];
+      if (ended) break;
+      if (ch === ' ' || ch === '\t') continue;
+      if (ch >= '0' && ch <= '9') { num += ch; if (num.length > 6) throw new Error('Run count too large near position ' + (p + 1) + '.'); continue; }
+      const n = num === '' ? 1 : parseInt(num, 10);
+      num = '';
+      if (ch === 'b' || ch === '.') x += n;
+      else if (ch === 'o' || ch === 'O' || ch === 'A' || ch === '*') {
+        if (cells.length + n > 1000000) throw new Error('Pattern has too many live cells (limit 1,000,000).');
+        for (let k = 0; k < n; k++) cells.push(x + k, y);
+        x += n;
+        if (x - 1 > maxX) maxX = x - 1;
+        if (y > maxY) maxY = y;
+      }
+      else if (ch === '$') { y += n; x = 0; }
+      else if (ch === '!') ended = true;
+      else throw new Error('Unexpected character "' + ch + '" at position ' + (p + 1) + ' of the pattern data.');
+      if (x > 100000 || y > 100000) throw new Error('Pattern is too large (over 100,000 cells across).');
+    }
+    if (num !== '') throw new Error('Run count "' + num + '" is not followed by a cell tag.');
+    if (!ended) warnings.push('Missing terminating "!" — read to the end of the text.');
+    if (cells.length === 0) throw new Error('Pattern has no live cells.');
+    let w = maxX + 1, h = maxY + 1;
+    if (header) {
+      if (w > header.x || h > header.y) warnings.push('Pattern data (' + w + ' × ' + h + ') is larger than the header says (' + header.x + ' × ' + header.y + ').');
+      w = Math.max(w, header.x); h = Math.max(h, header.y);
+    }
+    let rule = null;
+    if (header && header.rule) {
+      const r = parseRule(header.rule);
+      if (r.error) throw new Error('Header rule "' + header.rule + '" is not a valid B/S rule.');
+      rule = r.norm;
+    }
+    const pairs = [];
+    for (let i = 0; i < cells.length; i += 2) pairs.push([cells[i], cells[i + 1]]);
+    return { w, h, cells: pairs, rule, name, warnings };
+  }
+
+  function gridToRLE() {
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (cur[y * W + x]) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 < 0) return { text: 'x = 0, y = 0, rule = ' + ruleStr + '\n!', empty: true };
+    const tokens = [];
+    const tok = (n, c) => tokens.push((n > 1 ? n : '') + c);
+    let pending = 0;
+    for (let y = y0; y <= y1; y++) {
+      if (y > y0) pending++;
+      const runs = [];
+      let v = -1, count = 0;
+      for (let x = x0; x <= x1; x++) {
+        const c = cur[y * W + x];
+        if (c === v) count++;
+        else { if (count) runs.push([count, v]); v = c; count = 1; }
+      }
+      if (count) runs.push([count, v]);
+      while (runs.length && runs[runs.length - 1][1] === 0) runs.pop();
+      if (!runs.length) continue;
+      if (pending) { tok(pending, '$'); pending = 0; }
+      for (const [n, c] of runs) tok(n, c ? 'o' : 'b');
+    }
+    tokens.push('!');
+    let out = 'x = ' + (x1 - x0 + 1) + ', y = ' + (y1 - y0 + 1) + ', rule = ' + ruleStr + '\n', line = '';
+    for (const t of tokens) { if (line.length + t.length > 70) { out += line + '\n'; line = ''; } line += t; }
+    out += line;
+    return { text: out, empty: false };
+  }
+
+  /* =========================================================
+     Pattern library
+     ========================================================= */
+  const PATTERNS = [
+    { name: 'Glider', rle: 'bo$2bo$3o!' },
+    { name: 'Lightweight spaceship', rle: 'bo2bo$o4b$o3bo$4o!' },
+    { name: 'Pulsar', rle: '2b3o3b3o2b2$o4bobo4bo$o4bobo4bo$o4bobo4bo$2b3o3b3o2b2$2b3o3b3o2b$o4bobo4bo$o4bobo4bo$o4bobo4bo2$2b3o3b3o!' },
+    { name: 'Pentadecathlon', rle: '2bo4bo2b$2ob4ob2o$2bo4bo2b!' },
+    { name: 'Gosper glider gun', rle: '24bo$22bobo$12b2o6b2o12b2o$11bo3bo4b2o12b2o$2o8bo5bo3b2o$2o8bo3bob2o4bobo$10bo5bo7bo$11bo3bo$12b2o!' },
+    { name: 'R-pentomino', rle: 'b2o$2o$bo!' },
+    { name: 'Acorn', rle: 'bo5b$3bo3b$2o2b3o!' },
+    { name: 'Diehard', rle: '6bob$2o6b$bo3b3o!' },
+  ].map((p) => { const r = parseRLE(p.rle); return { name: p.name, base: { w: r.w, h: r.h, cells: r.cells } }; });
+
+  function buildPatternButtons() {
+    const wrap = $('patterns');
+    PATTERNS.forEach((p) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pat';
+      b.setAttribute('aria-pressed', 'false');
+      b.setAttribute('aria-label', p.name + ', ' + p.base.w + ' by ' + p.base.h + ' cells. Select, then click the grid to stamp.');
+      const c = document.createElement('canvas');
+      c.width = 192; c.height = 112;
+      c.setAttribute('aria-hidden', 'true');
+      const nm = document.createElement('span'); nm.className = 'pname'; nm.textContent = p.name;
+      const sz = document.createElement('span'); sz.className = 'psize'; sz.textContent = p.base.w + ' × ' + p.base.h;
+      b.append(c, nm, sz);
+      wrap.appendChild(b);
+      drawPreview(c, p.base);
+      b.addEventListener('click', () => {
+        if (stamp && stamp.btn === b) setStamp(null);
+        else setStamp({ name: p.name, base: p.base }, b);
+      });
+      p.btn = b;
+    });
+  }
+
+  function drawPreview(c, base) {
+    const g = c.getContext('2d');
+    const pad = 10;
+    const s = Math.max(1, Math.floor(Math.min((c.width - pad * 2) / base.w, (c.height - pad * 2) / base.h)));
+    const ox = Math.floor((c.width - base.w * s) / 2), oy = Math.floor((c.height - base.h * s) / 2);
+    g.fillStyle = '#0B0D12'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#4ADE80';
+    g.shadowColor = 'rgba(74,222,128,0.9)';
+    g.shadowBlur = s * 1.2;
+    const gap = s >= 5 ? 1 : 0;
+    for (const [x, y] of base.cells) g.fillRect(ox + x * s, oy + y * s, s - gap, s - gap);
+  }
+
+  function transform(base, rot, flip) {
+    let w = base.w, h = base.h;
+    let cells = base.cells.map(([x, y]) => [flip ? w - 1 - x : x, y]);
+    for (let r = 0; r < rot; r++) {
+      const hh = h;
+      cells = cells.map(([x, y]) => [hh - 1 - y, x]);
+      [w, h] = [h, w];
+    }
+    return { w, h, cells };
+  }
+
+  function setStamp(p, btn) {
+    PATTERNS.forEach((q) => q.btn && q.btn.setAttribute('aria-pressed', 'false'));
+    if (!p) {
+      stamp = null; placeCache = null;
+      $('stampBar').hidden = true;
+      needsDraw = true;
+      return;
+    }
+    stamp = { name: p.name, base: p.base, rot: 0, flip: false, btn: btn || null };
+    if (btn) btn.setAttribute('aria-pressed', 'true');
+    updateStampTransform();
+    $('stampBar').hidden = false;
+    if (isNarrow() && !$('drawer').hidden) setDrawer(false);
+    toast((isTouchish() ? 'Tap' : 'Click') + ' the grid to stamp ' + p.name + '.');
+  }
+
+  function updateStampTransform() {
+    if (!stamp) return;
+    stamp.t = transform(stamp.base, stamp.rot, stamp.flip);
+    placeCache = null;
+    $('stampName').textContent = stamp.name;
+    $('stampInfo').textContent = stamp.t.w + ' × ' + stamp.t.h + (stamp.rot ? ' · ' + stamp.rot * 90 + '°' : '') + (stamp.flip ? ' · flipped' : '');
+    needsDraw = true;
+  }
+  function rotateStamp() { if (!stamp) return; stamp.rot = (stamp.rot + 1) % 4; updateStampTransform(); }
+  function flipStamp() { if (!stamp) return; stamp.flip = !stamp.flip; updateStampTransform(); }
+
+  function placeCells(t, ax, ay) {
+    const key = ax + ',' + ay + ',' + settings.wrap + ',' + W + ',' + H;
+    if (placeCache && placeCache.key === key && placeCache.t === t) return placeCache;
+    const inside = [], out = [];
+    let dropped = 0;
+    const wrap = settings.wrap;
+    for (const [x, y] of t.cells) {
+      let cx = ax + x, cy = ay + y;
+      if (wrap) {
+        if (x >= W || y >= H) { dropped++; out.push(cx, cy); continue; }
+        cx = ((cx % W) + W) % W; cy = ((cy % H) + H) % H;
+        inside.push(cy * W + cx);
+      } else if (cx < 0 || cy < 0 || cx >= W || cy >= H) { dropped++; out.push(cx, cy); }
+      else inside.push(cy * W + cx);
+    }
+    placeCache = { key, t, inside, out, dropped };
+    return placeCache;
+  }
+
+  function stampAt(cell) {
+    if (!stamp) return;
+    const t = stamp.t;
+    const ax = cell.x - (t.w >> 1), ay = cell.y - (t.h >> 1);
+    const r = placeCells(t, ax, ay);
+    for (const i of r.inside) setCell(i, 1);
+    edited();
+    if (r.dropped) {
+      const big = t.w > W || t.h > H;
+      toast((big ? 'Pattern (' + t.w + ' × ' + t.h + ') is larger than the grid (' + W + ' × ' + H + '). ' : '') +
+        'Clipped: ' + fmt(r.dropped) + ' of ' + fmt(t.cells.length) + ' cells fell outside the grid.', 'warn');
+    }
+  }
+
+  /* =========================================================
+     Grid editing
+     ========================================================= */
+  function setCell(i, v) {
+    if (cur[i] === v) return false;
+    cur[i] = v;
+    if (v) { age[i] = 1; deathT[i] = 0; population++; }
+    else { population--; deathT[i] = settings.trails ? performance.now() : 0; }
+    imageDirty = true;
+    return true;
+  }
+
+  function edited() {
+    hist.length = 0;
+    suppressStable = false;
+    stableHit = false;
+    hideBanner();
+    imageDirty = true;
+  }
+
+  function recount() { let p = 0; for (let i = 0; i < N; i++) p += cur[i]; population = p; }
+
+  function clearGrid() {
+    pause();
+    cur.fill(0); nxt.fill(0); age.fill(0); deathT.fill(0);
+    population = 0; generation = 0;
+    edited();
+    announce('Grid cleared.');
+  }
+
+  function randomFill() {
+    const d = density / 100;
+    for (let i = 0; i < N; i++) { const v = Math.random() < d ? 1 : 0; cur[i] = v; age[i] = v; }
+    deathT.fill(0);
+    recount();
+    generation = 0;
+    edited();
+  }
+
+  function resizeGrid(nw, nh) {
+    const ow = W, oh = H, oc = cur, oa = age;
+    const nc = new Uint8Array(nw * nh), na = new Uint16Array(nw * nh);
+    const dx = Math.floor((nw - ow) / 2), dy = Math.floor((nh - oh) / 2);
+    let lost = 0;
+    for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) {
+      const i = y * ow + x;
+      if (!oc[i]) continue;
+      const tx = x + dx, ty = y + dy;
+      if (tx < 0 || ty < 0 || tx >= nw || ty >= nh) { lost++; continue; }
+      nc[ty * nw + tx] = 1; na[ty * nw + tx] = oa[i];
+    }
+    W = nw; H = nh; N = W * H;
+    cur = nc; nxt = new Uint8Array(N); age = na; deathT = new Float64Array(N);
+    recount();
+    allocImage();
+    edited();
+    fitView();
+    updateCanvasLabel();
+    $('gridW').value = W; $('gridH').value = H;
+    if (lost) toast('Grid resized to ' + W + ' × ' + H + '. ' + fmt(lost) + ' live cells were outside the new grid and removed.', 'warn');
+    else toast('Grid resized to ' + W + ' × ' + H + '.');
+  }
+
+  /* =========================================================
+     Simulation
+     ========================================================= */
+  function step(now) {
+    const a = cur, b = nxt, w = W, h = H, wrap = settings.wrap, B = birth, S = survive, ag = age, dt = deathT, trails = settings.trails;
+    let pop = 0, h1 = 0x811c9dc5 | 0, h2 = 0;
+    for (let y = 0; y < h; y++) {
+      let ym = y - 1, yp = y + 1;
+      if (ym < 0) ym = wrap ? h - 1 : -1;
+      if (yp >= h) yp = wrap ? 0 : -1;
+      const rU = ym * w, rC = y * w, rD = yp * w;
+      for (let x = 0; x < w; x++) {
+        let xm = x - 1, xp = x + 1;
+        if (xm < 0) xm = wrap ? w - 1 : -1;
+        if (xp >= w) xp = wrap ? 0 : -1;
+        let n = 0;
+        if (ym >= 0) { n += a[rU + x]; if (xm >= 0) n += a[rU + xm]; if (xp >= 0) n += a[rU + xp]; }
+        if (yp >= 0) { n += a[rD + x]; if (xm >= 0) n += a[rD + xm]; if (xp >= 0) n += a[rD + xp]; }
+        if (xm >= 0) n += a[rC + xm];
+        if (xp >= 0) n += a[rC + xp];
+        const i = rC + x, s = a[i];
+        const ns = s ? S[n] : B[n];
+        b[i] = ns;
+        if (ns) {
+          pop++;
+          ag[i] = s ? (ag[i] < 65535 ? ag[i] + 1 : 65535) : 1;
+          h1 = Math.imul(h1 ^ i, 16777619);
+          h2 = (h2 + Math.imul(i + 1, 0x9E3779B1)) | 0;
+        } else if (s && trails) dt[i] = now;
+      }
+    }
+    cur = b; nxt = a;
+    population = pop;
+    generation++;
+    imageDirty = true;
+    return { h1, h2, pop };
+  }
+
+  function doStep(now) {
+    const sig = step(now);
+    if (generation % 50 === 0) announce('Generation ' + fmt(generation) + ', ' + fmt(population) + ' live cells.');
+    if (suppressStable) { pushHist(sig); return; }
+    let period = 0;
+    if (sig.pop === 0) period = -1;
+    else {
+      for (let k = hist.length - 1, p = 1; k >= 0; k--, p++) {
+        const e = hist[k];
+        if (e.h1 === sig.h1 && e.h2 === sig.h2 && e.pop === sig.pop) { period = p; break; }
+      }
+    }
+    pushHist(sig);
+    if (period) onStable(period);
+  }
+  function pushHist(sig) { hist.push(sig); if (hist.length > MAX_PERIOD) hist.shift(); }
+
+  function onStable(period) {
+    stableHit = true;
+    if (running) pause();
+    const title = 'Stable at generation ' + fmt(generation);
+    const detail = period === -1 ? 'All cells have died.'
+      : period === 1 ? 'Still life — nothing changes any more.'
+      : 'Repeating every ' + period + ' generations. Press Play to keep running.';
+    showBanner(title, detail);
+  }
+
+  function play() {
+    if (running) return;
+    if (stableHit) { suppressStable = true; hideBanner(); }
+    running = true; acc = 0;
+    updatePlayBtn();
+  }
+  function pause() { if (!running) return; running = false; updatePlayBtn(); }
+  function togglePlay() { running ? pause() : play(); }
+  function stepOnce() { pause(); doStep(performance.now()); }
+
+  /* =========================================================
+     Rendering
+     ========================================================= */
+  function allocImage() {
+    PW = W + 2; PH = H + 2;
+    off = document.createElement('canvas'); off.width = PW; off.height = PH;
+    offCtx = off.getContext('2d');
+    img = offCtx.createImageData(PW, PH);
+    pix32 = new Uint32Array(img.data.buffer);
+    glowC = document.createElement('canvas');
+    glowC.width = Math.max(1, Math.ceil(PW / 2)); glowC.height = Math.max(1, Math.ceil(PH / 2));
+    glowCtx = glowC.getContext('2d');
+    imageDirty = true;
+  }
+
+  function buildImage(now) {
+    const w = W, h = H, pw = PW, px = pix32, byAge = settings.colourByAge, trails = settings.trails;
+    let fading = false;
+    for (let y = 0; y < h; y++) {
+      let o = (y + 1) * pw + 1, i = y * w;
+      for (let x = 0; x < w; x++, o++, i++) {
+        if (cur[i]) { px[o] = byAge ? ageLUT[age[i] > 255 ? 255 : age[i]] : LIVE32; continue; }
+        const d = deathT[i];
+        if (d > 0) {
+          const t = (now - d) / FADE_MS;
+          if (trails && t < 1) {
+            fading = true;
+            const al = ((1 - t) * 210) | 0;
+            if (byAge) { const ai = age[i] > 255 ? 255 : age[i]; px[o] = pack(ageR[ai], ageG[ai], ageB[ai], al); }
+            else px[o] = pack(LIVE[0], LIVE[1], LIVE[2], al);
+          } else { deathT[i] = 0; px[o] = 0; }
+        } else px[o] = 0;
+      }
+    }
+    offCtx.putImageData(img, 0, 0);
+    glowCtx.clearRect(0, 0, glowC.width, glowC.height);
+    glowCtx.imageSmoothingEnabled = true;
+    glowCtx.drawImage(off, 0, 0, glowC.width, glowC.height);
+    return fading;
+  }
+
+  function draw(now) {
+    const cs = view.cs;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#07080B';
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    const gx = Math.round(view.ox), gy = Math.round(view.oy), gwp = W * cs, ghp = H * cs;
+    ctx.fillStyle = '#0B0D12';
+    ctx.fillRect(gx, gy, gwp, ghp);
+
+    // Soft glow (two blurred passes made from the cell image, additive)
+    if (population > 0 || fadingActive) {
+      const pulse = reduceMQ.matches ? 1 : 0.88 + 0.12 * Math.sin(now / 3000 * Math.PI * 2);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(gx - cs * 2, gy - cs * 2, gwp + cs * 4, ghp + cs * 4); ctx.clip();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = 0.38 * pulse;
+      ctx.drawImage(glowC, gx - cs, gy - cs, PW * cs, PH * cs);
+      ctx.globalAlpha = 0.42 * pulse;
+      ctx.drawImage(off, gx - cs, gy - cs, PW * cs, PH * cs);
+      ctx.restore();
+    }
+
+    // Crisp cells
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, 1, 1, W, H, gx, gy, gwp, ghp);
+
+    // Grid lines
+    if (settings.gridLines && cs >= 4) drawGridLines(gx, gy, cs);
+
+    // Border
+    ctx.strokeStyle = '#2A3242';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(gx - 0.5, gy - 0.5, gwp + 1, ghp + 1);
+
+    // Ghost / hover
+    if (hover) {
+      if (stamp) drawGhost(gx, gy, cs);
+      else if (!stroke && cs >= 4 && hover.x >= 0 && hover.y >= 0 && hover.x < W && hover.y < H) {
+        ctx.strokeStyle = 'rgba(34,211,238,0.75)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(gx + hover.x * cs + 0.5, gy + hover.y * cs + 0.5, cs - 1, cs - 1);
+      }
+    }
+  }
+
+  function drawGridLines(gx, gy, cs) {
+    const c0 = Math.max(0, Math.floor(-gx / cs)), c1 = Math.min(W, Math.ceil((viewW - gx) / cs));
+    const r0 = Math.max(0, Math.floor(-gy / cs)), r1 = Math.min(H, Math.ceil((viewH - gy) / cs));
+    if (c1 < c0 || r1 < r0) return;
+    const top = Math.max(gy, 0), bottom = Math.min(gy + H * cs, viewH);
+    const left = Math.max(gx, 0), right = Math.min(gx + W * cs, viewW);
+    ctx.fillStyle = '#1A1E27';
+    ctx.globalAlpha = cs < 8 ? clamp((cs - 3) / 5, 0.25, 1) : 1;
+    ctx.beginPath();
+    for (let c = c0; c <= c1; c++) ctx.rect(Math.round(gx + c * cs), top, 1, bottom - top);
+    for (let r = r0; r <= r1; r++) ctx.rect(left, Math.round(gy + r * cs), right - left, 1);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawGhost(gx, gy, cs) {
+    const t = stamp.t;
+    const ax = hover.x - (t.w >> 1), ay = hover.y - (t.h >> 1);
+    const r = placeCells(t, ax, ay);
+    const inset = cs >= 6 ? 1 : 0;
+    ctx.fillStyle = 'rgba(74,222,128,0.5)';
+    ctx.beginPath();
+    for (const i of r.inside) {
+      const x = i % W, y = (i / W) | 0;
+      const sx = gx + x * cs, sy = gy + y * cs;
+      if (sx > viewW || sy > viewH || sx + cs < 0 || sy + cs < 0) continue;
+      ctx.rect(sx + inset, sy + inset, cs - inset * 2, cs - inset * 2);
+    }
+    ctx.fill();
+    if (r.out.length) {
+      ctx.fillStyle = 'rgba(248,113,113,0.55)';
+      ctx.beginPath();
+      for (let k = 0; k < r.out.length; k += 2) {
+        const sx = gx + r.out[k] * cs, sy = gy + r.out[k + 1] * cs;
+        if (sx > viewW || sy > viewH || sx + cs < 0 || sy + cs < 0) continue;
+        ctx.rect(sx + inset, sy + inset, cs - inset * 2, cs - inset * 2);
+      }
+      ctx.fill();
+    }
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = r.dropped ? 'rgba(248,113,113,0.8)' : 'rgba(34,211,238,0.7)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(gx + ax * cs - 0.5, gy + ay * cs - 0.5, t.w * cs + 1, t.h * cs + 1);
+    ctx.restore();
+  }
+
+  /* =========================================================
+     View: resize, zoom, pan
+     ========================================================= */
+  function resizeCanvas() {
+    const r = stage.getBoundingClientRect();
+    const nw = Math.max(1, r.width), nh = Math.max(1, r.height);
+    dpr = window.devicePixelRatio || 1;
+    if (viewInit) { view.ox += (nw - viewW) / 2; view.oy += (nh - viewH) / 2; }
+    viewW = nw; viewH = nh;
+    canvas.width = Math.round(nw * dpr);
+    canvas.height = Math.round(nh * dpr);
+    if (!viewInit && r.width > 0 && r.height > 0) { fitView(); viewInit = true; }
+    clampView();
+    needsDraw = true;
+  }
+
+  function fitView() {
+    if (!viewW || !viewH) return;
+    view.cs = clamp(Math.min(viewW / W, viewH / H) * 0.94, MIN_CS, MAX_CS);
+    view.ox = (viewW - W * view.cs) / 2;
+    view.oy = (viewH - H * view.cs) / 2;
+    clampView();
+    needsDraw = true;
+    updateZoomText();
+  }
+
+  function clampView() {
+    const m = 40;
+    view.ox = clamp(view.ox, m - W * view.cs, viewW - m);
+    view.oy = clamp(view.oy, m - H * view.cs, viewH - m);
+  }
+
+  function zoomAt(px, py, ncs) {
+    ncs = clamp(ncs, MIN_CS, MAX_CS);
+    const gxp = (px - view.ox) / view.cs, gyp = (py - view.oy) / view.cs;
+    view.cs = ncs;
+    view.ox = px - gxp * ncs;
+    view.oy = py - gyp * ncs;
+    clampView();
+    needsDraw = true;
+    updateZoomText();
+  }
+
+  function updateZoomText() { $('zoomOutText').textContent = Math.round(view.cs) + 'px'; }
+
+  function local(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  function cellAt(p) { return { x: Math.floor((p.x - Math.round(view.ox)) / view.cs), y: Math.floor((p.y - Math.round(view.oy)) / view.cs) }; }
+  const inGrid = (c) => c.x >= 0 && c.y >= 0 && c.x < W && c.y < H;
+
+  /* =========================================================
+     Pointer input
+     ========================================================= */
+  function applyStrokeCell(x, y) {
+    if (!stroke || x < 0 || y < 0 || x >= W || y >= H) return;
+    const i = y * W + x;
+    if (cur[i] === stroke.mode) return;
+    if (!stroke.changes.has(i)) stroke.changes.set(i, [cur[i], age[i]]);
+    setCell(i, stroke.mode);
+    if (!stroke.edited) { stroke.edited = true; edited(); }
+  }
+
+  function revertStroke() {
+    if (!stroke) return;
+    for (const [i, [v, a]] of stroke.changes) {
+      if (cur[i] !== v) { population += v ? 1 : -1; cur[i] = v; }
+      age[i] = a; deathT[i] = 0;
+    }
+    imageDirty = true;
+  }
+
+  function line(x0, y0, x1, y1, fn) {
+    const dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (let guard = 0; guard < 20000; guard++) {
+      fn(x0, y0);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+
+  function startGesture() {
+    const [p1, p2] = [...pointers.values()];
+    gesture = {
+      d0: Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1,
+      m0: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 },
+      cs0: view.cs, ox0: view.ox, oy0: view.oy,
+    };
+    hover = null;
+  }
+  function updateGesture() {
+    const [p1, p2] = [...pointers.values()];
+    const d = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+    const m = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    const ncs = clamp(gesture.cs0 * d / gesture.d0, MIN_CS, MAX_CS);
+    const gxp = (gesture.m0.x - gesture.ox0) / gesture.cs0, gyp = (gesture.m0.y - gesture.oy0) / gesture.cs0;
+    view.cs = ncs;
+    view.ox = m.x - gxp * ncs;
+    view.oy = m.y - gyp * ncs;
+    clampView();
+    needsDraw = true;
+    updateZoomText();
+  }
+
+  function setCursor() {
+    canvas.style.cursor = pan ? 'grabbing' : spaceHeld ? 'grab' : stamp ? 'copy' : 'crosshair';
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button > 2) return;
+    canvas.focus({ preventScroll: true });
+    closeSettings();
+    const p = local(e);
+    pointers.set(e.pointerId, p);
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+    if (pointers.size >= 2) {
+      if (stroke) { if (stroke.type !== 'mouse') revertStroke(); stroke = null; }
+      pendingStamp = null; pan = null;
+      if (pointers.size === 2) startGesture();
+      needsDraw = true;
+      return;
+    }
+    if (gestureLock) return;
+
+    if (e.button === 1 || spaceHeld) {
+      e.preventDefault();
+      pan = { id: e.pointerId, x: p.x, y: p.y, ox: view.ox, oy: view.oy };
+      if (spaceHeld) spacePanned = true;
+      setCursor();
+      return;
+    }
+
+    const c = cellAt(p);
+    if (stamp) {
+      if (e.button === 2) { setStamp(null); setCursor(); return; }
+      hover = c;
+      if (e.pointerType === 'mouse') stampAt(c);
+      else pendingStamp = { id: e.pointerId };
+      needsDraw = true;
+      return;
+    }
+
+    const erase = e.button === 2 || e.shiftKey;
+    stroke = { id: e.pointerId, type: e.pointerType, mode: erase ? 0 : 1, last: c, changes: new Map(), edited: false };
+    if (inGrid(c) && !erase) stroke.mode = cur[c.y * W + c.x] ? 0 : 1;
+    applyStrokeCell(c.x, c.y);
+    needsDraw = true;
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const p = local(e);
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+    if (gesture) { if (pointers.size >= 2) updateGesture(); return; }
+    if (pan && pan.id === e.pointerId) {
+      view.ox = pan.ox + (p.x - pan.x);
+      view.oy = pan.oy + (p.y - pan.y);
+      clampView(); needsDraw = true;
+      return;
+    }
+    const c = cellAt(p);
+    if (stroke && stroke.id === e.pointerId) {
+      line(stroke.last.x, stroke.last.y, c.x, c.y, applyStrokeCell);
+      stroke.last = c;
+    }
+    if (e.pointerType === 'mouse' || pendingStamp) {
+      if (!hover || hover.x !== c.x || hover.y !== c.y) { hover = c; needsDraw = true; }
+    }
+  });
+
+  function endPointer(e, cancelled) {
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) gestureLock = false;
+    if (gesture) {
+      if (pointers.size < 2) { gesture = null; gestureLock = pointers.size > 0; }
+      return;
+    }
+    if (pan && pan.id === e.pointerId) { pan = null; setCursor(); }
+    if (pendingStamp && pendingStamp.id === e.pointerId) {
+      if (!cancelled) stampAt(cellAt(local(e)));
+      pendingStamp = null;
+      hover = null;
+      needsDraw = true;
+    }
+    if (stroke && stroke.id === e.pointerId) {
+      if (cancelled && stroke.type !== 'mouse') revertStroke();
+      stroke = null;
+      needsDraw = true;
+    }
+  }
+  canvas.addEventListener('pointerup', (e) => endPointer(e, false));
+  canvas.addEventListener('pointercancel', (e) => endPointer(e, true));
+  canvas.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse' && !pointers.size) { hover = null; needsDraw = true; }
+  });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const p = local(e);
+    let dx = e.deltaX, dy = e.deltaY;
+    if (e.deltaMode === 1) { dx *= 16; dy *= 16; }
+    else if (e.deltaMode === 2) { dx *= viewW; dy *= viewH; }
+    if (!e.ctrlKey && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      view.ox -= dx; clampView(); needsDraw = true; return;
+    }
+    zoomAt(p.x, p.y, view.cs * Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018)));
+  }, { passive: false });
+
+  /* =========================================================
+     Keyboard
+     ========================================================= */
+  function isTyping(t) {
+    if (!t || !t.tagName) return false;
+    const tag = t.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable) return true;
+    if (tag === 'INPUT') return !['range', 'button', 'checkbox', 'submit', 'radio'].includes(t.type);
+    return false;
+  }
+  const isSpace = (e) => e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar';
+
+  document.addEventListener('keydown', (e) => {
+    if ($('rleDialog').open) return;
+    const t = e.target;
+    if (isTyping(t)) { if (e.key === 'Escape') t.blur(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isSpace(e)) {
+      if (t.tagName === 'INPUT' && (t.type === 'checkbox' || t.type === 'radio')) return;
+      e.preventDefault();
+      if (!e.repeat && !spaceHeld) { spaceHeld = true; spacePanned = false; setCursor(); }
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (k === 'n') { e.preventDefault(); stepOnce(); }
+    else if (k === 'c') { e.preventDefault(); clearGrid(); }
+    else if (k === 'r') { e.preventDefault(); if (stamp) rotateStamp(); else randomFill(); }
+    else if (k === 'f') { if (stamp) { e.preventDefault(); flipStamp(); } }
+    else if (k === 'escape') {
+      if (!$('settings').hidden) { closeSettings(); $('settingsBtn').focus(); }
+      else if (stamp) { setStamp(null); setCursor(); }
+    }
+    else if (k === '+' || k === '=') { zoomAt(viewW / 2, viewH / 2, view.cs * 1.25); }
+    else if (k === '-' || k === '_') { zoomAt(viewW / 2, viewH / 2, view.cs / 1.25); }
+  });
+
+  document.addEventListener('keyup', (e) => {
+    if (!isSpace(e) || !spaceHeld) return;
+    e.preventDefault();
+    spaceHeld = false;
+    if (!spacePanned) togglePlay();
+    spacePanned = false;
+    setCursor();
+  });
+  window.addEventListener('blur', () => { spaceHeld = false; spacePanned = false; setCursor(); });
+
+  /* =========================================================
+     UI wiring
+     ========================================================= */
+  const ICON = {
+    play: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8l8.2 5.2-8.2 5.2z"/></svg>',
+    pause: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3" width="3" height="10" rx=".7"/><rect x="9.5" y="3" width="3" height="10" rx=".7"/></svg>',
+  };
+  function updatePlayBtn() {
+    const b = $('playBtn');
+    b.innerHTML = (running ? ICON.pause : ICON.play) + '<span class="lbl">' + (running ? 'Pause' : 'Play') + '</span>';
+    b.setAttribute('aria-label', running ? 'Pause simulation (Space)' : 'Play simulation (Space)');
+    b.classList.toggle('running', running);
+  }
+
+  $('playBtn').addEventListener('click', togglePlay);
+  $('stepBtn').addEventListener('click', stepOnce);
+  $('clearBtn').addEventListener('click', clearGrid);
+  $('randomBtn').addEventListener('click', randomFill);
+
+  $('density').addEventListener('input', (e) => { density = +e.target.value; $('densityOut').textContent = density + '%'; });
+  $('speed').addEventListener('input', (e) => { speed = +e.target.value; $('speedOut').textContent = speed + '/s'; });
+
+  // Drawer
+  const isNarrow = () => window.matchMedia('(max-width: 760px)').matches;
+  const isTouchish = () => window.matchMedia('(pointer: coarse)').matches;
+  function setDrawer(open) {
+    $('drawer').hidden = !open;
+    $('drawerBtn').setAttribute('aria-expanded', String(open));
+  }
+  $('drawerBtn').addEventListener('click', () => setDrawer($('drawer').hidden));
+
+  // Stamp controls
+  $('rotBtn').addEventListener('click', rotateStamp);
+  $('flipBtn').addEventListener('click', flipStamp);
+  $('doneBtn').addEventListener('click', () => { setStamp(null); setCursor(); });
+
+  // Settings popover
+  function openSettings() { $('settings').hidden = false; $('settingsBtn').setAttribute('aria-expanded', 'true'); }
+  function closeSettings() { $('settings').hidden = true; $('settingsBtn').setAttribute('aria-expanded', 'false'); }
+  $('settingsBtn').addEventListener('click', () => { $('settings').hidden ? openSettings() : closeSettings(); });
+  document.addEventListener('pointerdown', (e) => {
+    if ($('settings').hidden) return;
+    if ($('settings').contains(e.target) || $('settingsBtn').contains(e.target)) return;
+    closeSettings();
+  });
+
+  $('optWrap').addEventListener('change', (e) => { settings.wrap = e.target.checked; hist.length = 0; suppressStable = false; placeCache = null; needsDraw = true; });
+  $('optGrid').addEventListener('change', (e) => { settings.gridLines = e.target.checked; needsDraw = true; });
+  $('optAge').addEventListener('change', (e) => { settings.colourByAge = e.target.checked; imageDirty = true; });
+  $('optTrails').addEventListener('change', (e) => { settings.trails = e.target.checked; if (!settings.trails) deathT.fill(0); imageDirty = true; });
+  $('optTrails').checked = settings.trails;
+
+  function applyRule(str) {
+    const r = parseRule(str);
+    const input = $('ruleInput');
+    if (r.error) {
+      input.setAttribute('aria-invalid', 'true');
+      $('ruleErr').textContent = r.error + ' Keeping ' + ruleStr + '.';
+      return false;
+    }
+    birth = r.birth; survive = r.survive; ruleStr = r.norm;
+    input.value = r.norm;
+    input.removeAttribute('aria-invalid');
+    $('ruleErr').textContent = '';
+    $('ruleOut').textContent = r.norm;
+    const preset = $('rulePreset');
+    preset.value = [...preset.options].some((o) => o.value === r.norm) ? r.norm : '';
+    hist.length = 0; suppressStable = false; stableHit = false; hideBanner();
+    return true;
+  }
+  $('ruleForm').addEventListener('submit', (e) => { e.preventDefault(); if (applyRule($('ruleInput').value)) toast('Rule set to ' + ruleStr + '.'); });
+  $('ruleInput').addEventListener('input', () => { if ($('ruleInput').getAttribute('aria-invalid')) { $('ruleInput').removeAttribute('aria-invalid'); $('ruleErr').textContent = ''; } });
+  $('rulePreset').addEventListener('change', (e) => { if (e.target.value && applyRule(e.target.value)) toast('Rule set to ' + ruleStr + '.'); });
+
+  $('sizeForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const w = Number($('gridW').value), h = Number($('gridH').value);
+    const ok = (v) => Number.isInteger(v) && v >= 10 && v <= 600;
+    $('gridW').setAttribute('aria-invalid', String(!ok(w)));
+    $('gridH').setAttribute('aria-invalid', String(!ok(h)));
+    if (!ok(w) || !ok(h)) { $('sizeErr').textContent = 'Width and height must be whole numbers from 10 to 600.'; return; }
+    $('gridW').removeAttribute('aria-invalid'); $('gridH').removeAttribute('aria-invalid');
+    $('sizeErr').textContent = '';
+    if (w !== W || h !== H) resizeGrid(w, h);
+  });
+
+  // Zoom buttons
+  $('zoomIn').addEventListener('click', () => zoomAt(viewW / 2, viewH / 2, view.cs * 1.25));
+  $('zoomOut').addEventListener('click', () => zoomAt(viewW / 2, viewH / 2, view.cs / 1.25));
+  $('fitBtn').addEventListener('click', fitView);
+
+  // Banner / toast / announcer
+  function showBanner(title, detail) {
+    $('bannerTitle').textContent = title;
+    $('bannerDetail').textContent = detail;
+    $('banner').hidden = false;
+    announce(title + '. ' + detail);
+  }
+  function hideBanner() { $('banner').hidden = true; }
+  $('bannerClose').addEventListener('click', hideBanner);
+
+  let toastTimer = 0;
+  function toast(msg, kind) {
+    const el = $('toast');
+    el.className = 'toast show' + (kind ? ' ' + kind : '');
+    el.textContent = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.classList.remove('show'); }, kind === 'warn' || kind === 'error' ? 6000 : 3500);
+  }
+
+  function announce(msg) {
+    const el = $('announcer');
+    el.textContent = '';
+    setTimeout(() => { el.textContent = msg; }, 30);
+  }
+
+  function updateCanvasLabel() {
+    canvas.setAttribute('aria-label', 'Game of Life grid, ' + W + ' by ' + H + ' cells. Click to toggle cells, drag to paint, right-click or Shift-drag to erase.');
+  }
+
+  /* =========================================================
+     RLE dialog
+     ========================================================= */
+  const dlg = $('rleDialog');
+  let dlgMode = 'import', validateTimer = 0;
+  function openRLE(mode) {
+    dlgMode = mode;
+    closeSettings();
+    const ta = $('rleText'), msg = $('rleMsg');
+    msg.textContent = ''; msg.className = 'msg';
+    $('rlePlace').hidden = mode !== 'import';
+    $('rleLoad').hidden = mode !== 'import';
+    $('rleCopy').hidden = mode !== 'export';
+    if (mode === 'import') {
+      $('rleTitle').textContent = 'Import RLE';
+      $('rleHint').hidden = false;
+      ta.readOnly = false;
+      ta.value = '';
+    } else {
+      $('rleTitle').textContent = 'Export RLE';
+      $('rleHint').hidden = true;
+      const r = gridToRLE();
+      ta.readOnly = true;
+      ta.value = r.text;
+      if (r.empty) { msg.textContent = 'The grid is empty.'; msg.className = 'msg warn'; }
+      else { msg.textContent = 'Current grid (' + fmt(population) + ' live cells, rule ' + ruleStr + ').'; msg.className = 'msg ok'; }
+    }
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    setTimeout(() => { ta.focus(); if (mode === 'export') ta.select(); }, 0);
+  }
+  function closeRLE() { if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open'); }
+
+  function validateRLE(showOk) {
+    const msg = $('rleMsg');
+    const text = $('rleText').value;
+    if (!text.trim()) { msg.textContent = showOk ? 'Paste an RLE pattern first.' : ''; msg.className = 'msg bad'; return null; }
+    try {
+      const r = parseRLE(text);
+      const parts = ['Valid pattern: ' + r.w + ' × ' + r.h + ', ' + fmt(r.cells.length) + ' live cells' + (r.rule ? ', rule ' + r.rule : '') + '.'];
+      if (r.w > W || r.h > H) parts.push('It is larger than the grid (' + W + ' × ' + H + ') and will be clipped.');
+      parts.push(...r.warnings);
+      msg.textContent = parts.join(' ');
+      msg.className = 'msg ' + (r.warnings.length || r.w > W || r.h > H ? 'warn' : 'ok');
+      return r;
+    } catch (err) {
+      msg.textContent = 'Invalid RLE: ' + err.message;
+      msg.className = 'msg bad';
+      return null;
+    }
+  }
+  $('rleText').addEventListener('input', () => {
+    if (dlgMode !== 'import') return;
+    clearTimeout(validateTimer);
+    validateTimer = setTimeout(() => validateRLE(false), 250);
+  });
+
+  function applyImportedRule(r) {
+    if (r.rule && r.rule !== ruleStr) { applyRule(r.rule); return ' Rule set to ' + r.rule + '.'; }
+    return '';
+  }
+  $('rlePlace').addEventListener('click', () => {
+    const r = validateRLE(true);
+    if (!r) return;
+    const note = applyImportedRule(r);
+    closeRLE();
+    setStamp({ name: r.name || 'Imported pattern', base: { w: r.w, h: r.h, cells: r.cells } }, null);
+    if (r.w > W || r.h > H) toast('Imported pattern (' + r.w + ' × ' + r.h + ') is larger than the grid and will be clipped.' + note, 'warn');
+    else toast((isTouchish() ? 'Tap' : 'Click') + ' the grid to place the imported pattern.' + note);
+    setCursor();
+  });
+  $('rleLoad').addEventListener('click', () => {
+    const r = validateRLE(true);
+    if (!r) return;
+    const note = applyImportedRule(r);
+    closeRLE();
+    pause();
+    cur.fill(0); age.fill(0); deathT.fill(0); population = 0; generation = 0;
+    const ax = Math.floor((W - r.w) / 2), ay = Math.floor((H - r.h) / 2);
+    let dropped = 0;
+    for (const [x, y] of r.cells) {
+      const cx = ax + x, cy = ay + y;
+      if (cx < 0 || cy < 0 || cx >= W || cy >= H) { dropped++; continue; }
+      const i = cy * W + cx;
+      if (!cur[i]) { cur[i] = 1; age[i] = 1; population++; }
+    }
+    edited();
+    if (dropped) toast('Pattern (' + r.w + ' × ' + r.h + ') is larger than the grid (' + W + ' × ' + H + '). Clipped: ' + fmt(dropped) + ' of ' + fmt(r.cells.length) + ' cells dropped.' + note, 'warn');
+    else toast('Pattern loaded: ' + fmt(r.cells.length) + ' live cells.' + note);
+  });
+  $('rleCopy').addEventListener('click', async () => {
+    const ta = $('rleText'), msg = $('rleMsg');
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(ta.value);
+      else { ta.select(); if (!document.execCommand('copy')) throw new Error('copy failed'); }
+      msg.textContent = 'Copied to clipboard.'; msg.className = 'msg ok';
+    } catch (_) {
+      ta.focus(); ta.select();
+      msg.textContent = 'Could not copy automatically. The text is selected — press Ctrl+C / Cmd+C.'; msg.className = 'msg warn';
+    }
+  });
+  $('importBtn').addEventListener('click', () => openRLE('import'));
+  $('exportBtn').addEventListener('click', () => openRLE('export'));
+
+  /* =========================================================
+     Main loop
+     ========================================================= */
+  let shownGen = -1, shownPop = -1;
+  function updateCounters() {
+    if (generation !== shownGen) { $('genOut').textContent = fmt(generation); shownGen = generation; }
+    if (population !== shownPop) { $('popOut').textContent = fmt(population); shownPop = population; }
+  }
+
+  function frame(now) {
+    const dt = Math.min(now - lastT, 250);
+    lastT = now;
+    if (running) {
+      acc += dt;
+      const iv = 1000 / speed;
+      let n = 0;
+      while (acc >= iv && n < MAX_STEPS_PER_FRAME) {
+        acc -= iv;
+        doStep(now);
+        n++;
+        if (!running) break;
+      }
+      if (n >= MAX_STEPS_PER_FRAME && acc > iv) acc = 0;
+    }
+    if (imageDirty || fadingActive) {
+      fadingActive = buildImage(now);
+      imageDirty = false;
+      needsDraw = true;
+    }
+    if (!reduceMQ.matches && population > 0) needsDraw = true; // glow pulse
+    if (needsDraw && viewW) { draw(now); needsDraw = false; }
+    updateCounters();
+    requestAnimationFrame(frame);
+  }
+
+  /* =========================================================
+     Init
+     ========================================================= */
+  applyRule('B3/S23');
+  allocImage();
+  buildPatternButtons();
+  updatePlayBtn();
+  updateCanvasLabel();
+  if (isNarrow()) setDrawer(false);
+  new ResizeObserver(resizeCanvas).observe(stage);
+  window.addEventListener('resize', () => { if ((window.devicePixelRatio || 1) !== dpr) resizeCanvas(); });
+  resizeCanvas();
+  randomFill();
+  if (!reduceMQ.matches) play();
+  requestAnimationFrame((t) => { lastT = t; frame(t); });
+})();
+</script>
+</body>
+</html>
